@@ -1388,6 +1388,7 @@
                     const res = await fetch(API_URL, { method:'POST', body:new URLSearchParams({ action:'saveSiteConfig', payload: JSON.stringify({ passcode: activePasscode, config: { settings, theme } }) }) });
                     const d = await res.json();
                     if (d.success) toast('บันทึกแล้ว — ทุกเครื่องจะเห็นเหมือนกัน ✅', 'success');
+                    else if (d.error === 'รหัสผ่านไม่ถูกต้อง') handleAuthFailure();
                     else toast('บันทึกขึ้นเซิร์ฟเวอร์ไม่ได้: ' + (/invalid action/i.test(d.error || '') ? 'ต้องอัปเดตโค้ด Apps Script ก่อน (ตอนนี้บันทึกไว้ในเครื่องนี้เท่านั้น)' : (d.error || 'ไม่ทราบสาเหตุ')), 'error');
                 }catch(err){ toast('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — บันทึกไว้ในเครื่องนี้เท่านั้น', 'error'); }
             };
@@ -2346,15 +2347,16 @@
 
         async function tryUnlock(pass, remember, errElId){
             const e = document.getElementById(errElId);
-            let ok = (pass === TEACHER_PASSCODE);   // รหัสค่าเริ่มต้น — ผ่านทันที
-            if (!ok && !API_URL.includes('YOUR_SCRIPT_ID')){
-                // เผื่อรหัสถูกเปลี่ยนไว้ที่เซิร์ฟเวอร์ — ตรวจสอบกับ Code.gs
+            // เซิร์ฟเวอร์เป็นตัวตัดสิน (รหัสอาจถูกเปลี่ยนไว้ในชีต Config) — ใช้รหัสเริ่มต้นในโค้ดเฉพาะเมื่อติดต่อเซิร์ฟเวอร์ไม่ได้
+            let ok = null;
+            if (!API_URL.includes('YOUR_SCRIPT_ID')){
                 try {
                     const res = await fetch(API_URL, { method:'POST', body:new URLSearchParams({ action:'verifyPasscode', payload: JSON.stringify({ passcode: pass }) }) });
                     const d = await res.json();
-                    ok = !!d.success;
+                    if (d && typeof d.success === 'boolean' && !d.error) ok = d.success;
                 } catch (_) {}
             }
+            if (ok === null) ok = (pass === TEACHER_PASSCODE);
             if (!ok){
                 if (e){ e.textContent = 'รหัสผ่านไม่ถูกต้อง'; e.classList.remove('hidden'); }
                 return false;
@@ -2456,12 +2458,29 @@
                 if (payload.subject == null) payload.subject = currentSubject;   // ทุกการแก้ไขไปที่วิชาที่เลือกอยู่
                 const res = await fetch(API_URL, { method: 'POST', body: new URLSearchParams({ action, payload: JSON.stringify(payload) }) });
                 const data = await res.json();
-                if (!data.success) toast('ไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), 'error');
+                if (!data.success){
+                    if (data.error === 'รหัสผ่านไม่ถูกต้อง') handleAuthFailure();
+                    else toast('ไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), 'error');
+                }
                 return data;
             } catch (err) {
                 toast('เชื่อมต่อไม่ได้: ' + err.message, 'error');
                 return null;
             }
+        }
+
+        // เซิร์ฟเวอร์ไม่ยอมรับรหัสที่เครื่องนี้ถืออยู่ (เช่น รหัสถูกเปลี่ยนแล้ว / รหัสที่จดจำไว้เก่า) -> ล้างรหัสที่จำไว้ แล้วให้เข้าสู่ระบบใหม่
+        function handleAuthFailure(){
+            adminSession = false;
+            activePasscode = TEACHER_PASSCODE;
+            try { localStorage.removeItem(ADMIN_KEY); localStorage.removeItem(ADMIN_PASS_KEY); } catch (e) {}
+            scoreEdits = {}; markScoreDirty(false);
+            adminMode = false;
+            updateAdminNav();
+            showView('roster');
+            toast('รหัสผ่านไม่ตรงกับที่เซิร์ฟเวอร์ (อาจเปลี่ยนรหัสไว้แล้ว) — กรุณาเข้าสู่ระบบผู้ดูแลใหม่ด้วยรหัสปัจจุบัน', 'error');
+            pendingAdminView = 'scores';
+            openAdminModal();
         }
 
         /* ---- จัดการรายวิชา (หน้าตั้งค่าระบบ) ---- */
@@ -3280,6 +3299,7 @@
                 });
                 const data = await res.json();
                 if (data.success) toast('ส่งแจ้งเตือนไป LINE เรียบร้อย ✅', 'success');
+                else if (data.error === 'รหัสผ่านไม่ถูกต้อง') handleAuthFailure();
                 else toast('ส่งไม่สำเร็จ: ' + (data.error || 'ไม่ทราบสาเหตุ'), 'error');
             }catch(err){
                 console.error(err);
