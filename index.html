@@ -2721,8 +2721,10 @@
             const sel = document.getElementById('importSubject');
             if (!sel) return;
             const keep = sel.value;
-            sel.innerHTML = subjects.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name || s.id)}</option>`).join('');
-            sel.value = subjects.some(s => s.id === keep) && keep !== '' ? keep : currentSubject;
+            // ไม่เลือกวิชาให้เอง — ต้องเลือกปลายทางทุกครั้ง กันนำเข้าผิดวิชา
+            sel.innerHTML = '<option value="__none__">— เลือกรายวิชาปลายทาง —</option>' +
+                subjects.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name || s.id)}</option>`).join('');
+            sel.value = subjects.some(s => s.id === keep) ? keep : '__none__';
         }
 
         function loadScript(src){
@@ -2932,6 +2934,7 @@
         async function runImport(){
             if (!importStudents.length) return;
             const subj = document.getElementById('importSubject').value;
+            if (subj === '__none__') return toast('กรุณาเลือกรายวิชาปลายทางก่อนนำเข้า', 'error');
             const subjLabel = (subjects.find(s => s.id === subj) || {}).name || subj;
             let ok = true;
             try { ok = window.confirm('นำเข้า ' + importStudents.length + ' คน เข้าวิชา "' + subjLabel + '" ?'); } catch (e) { ok = true; }
