@@ -790,6 +790,7 @@
                     <div class="flex flex-col sm:flex-row gap-3 mt-4">
                         <button onclick="saveScores()" id="saveScoresBtn" class="btn-primary flex-1"><i class="fas fa-floppy-disk mr-2"></i>บันทึกคะแนนห้องนี้</button>
                         <span id="scoreDirty" class="hidden text-sm text-amber-600 self-center"><i class="fas fa-circle-exclamation mr-1"></i>มีการแก้ไขที่ยังไม่บันทึก</span>
+                        <button type="button" onclick="openClearScores()" class="btn-secondary !text-red-600 !border-red-200 hover:!bg-red-50 sm:ml-auto"><i class="fas fa-eraser mr-2"></i>เคลียร์คะแนนทั้งหมด</button>
                     </div>
                 </div>
 
@@ -1188,6 +1189,38 @@
                 <div class="flex gap-2 mt-4">
                     <button type="button" onclick="closeAdminModal()" class="btn-secondary flex-1">ยกเลิก</button>
                     <button type="button" onclick="submitAdminModal()" class="btn-primary flex-1"><i class="fas fa-unlock mr-2"></i>เข้าสู่โหมด</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าต่างเคลียร์คะแนน -->
+    <div id="clearModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-900/55 backdrop-blur-sm px-4" onclick="if(event.target===this) closeClearScores()">
+        <div class="frost-card rounded-3xl overflow-hidden w-full max-w-md" role="dialog" aria-modal="true" aria-labelledby="clearModalTitle">
+            <div class="bg-gradient-to-br from-rose-500 to-red-600 px-6 py-5 text-center text-white" style="color:#fff">
+                <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white/20 mb-2"><i class="fas fa-eraser text-xl"></i></div>
+                <h3 id="clearModalTitle" class="text-lg font-bold">เคลียร์คะแนนทั้งหมด</h3>
+                <p id="clearModalSubject" class="text-xs text-white/85 mt-1"></p>
+            </div>
+            <div class="p-6 space-y-3">
+                <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 cursor-pointer">
+                    <input type="radio" name="clearScope" value="all" checked class="mt-1 accent-red-600">
+                    <span class="text-sm text-slate-700"><b>ทั้งวิชา</b> <span id="clearAllInfo" class="text-slate-500"></span></span>
+                </label>
+                <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 cursor-pointer">
+                    <input type="radio" name="clearScope" value="room" class="mt-1 accent-red-600">
+                    <span class="text-sm text-slate-700"><b>เฉพาะห้องที่เลือกอยู่</b> <span id="clearRoomInfo" class="text-slate-500"></span></span>
+                </label>
+                <div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs px-3 py-2.5 leading-relaxed">
+                    คะแนนทุกช่องและคะแนนรวมจะกลับเป็น <b>0</b> · รายชื่อผู้เรียนและหัวข้อคะแนนยังอยู่ · ระบบเก็บสำเนาคะแนนก่อนล้างไว้ในชีต <b>Trash</b> ของสเปรดชีต
+                </div>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="clearConfirm" onchange="document.getElementById('clearGoBtn').disabled = !this.checked" class="w-4 h-4 accent-red-600">
+                    ฉันเข้าใจ และต้องการเคลียร์คะแนน
+                </label>
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeClearScores()" class="btn-secondary flex-1">ยกเลิก</button>
+                    <button type="button" id="clearGoBtn" onclick="doClearScores()" disabled class="flex-1 rounded-xl bg-red-600 text-white font-semibold py-3 px-4 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"><i class="fas fa-eraser mr-2"></i>เคลียร์เลย</button>
                 </div>
             </div>
         </div>
@@ -2334,6 +2367,7 @@
 
         document.addEventListener('keydown', e => {
             if (e.key === 'Escape' && !document.getElementById('adminModal').classList.contains('hidden')) closeAdminModal();
+            if (e.key === 'Escape' && !document.getElementById('clearModal').classList.contains('hidden')) closeClearScores();
         });
 
         function togglePass(inputId, eyeId){
@@ -3147,6 +3181,41 @@
             const tc = document.querySelector('[data-total="' + id + '"]');
             if (tc) tc.textContent = total;
             markScoreDirty(true);
+        }
+
+        /* ---- เคลียร์คะแนนทั้งหมด ---- */
+        function openClearScores(){
+            if (!allStudentsData.length) return toast('ยังไม่มีผู้เรียนในวิชานี้', 'error');
+            const inRoom = allStudentsData.filter(s => s.room === scoreRoom).length;
+            document.getElementById('clearModalSubject').textContent = 'วิชา ' + subjectName();
+            document.getElementById('clearAllInfo').textContent = '(' + allStudentsData.length + ' คน ทุกห้อง)';
+            document.getElementById('clearRoomInfo').textContent = '(' + (scoreRoom || '-') + ' · ' + inRoom + ' คน)';
+            document.querySelector('input[name="clearScope"][value="all"]').checked = true;
+            document.getElementById('clearConfirm').checked = false;
+            document.getElementById('clearGoBtn').disabled = true;
+            const m = document.getElementById('clearModal');
+            m.classList.remove('hidden'); m.classList.add('flex');
+        }
+
+        function closeClearScores(){
+            const m = document.getElementById('clearModal');
+            m.classList.add('hidden'); m.classList.remove('flex');
+        }
+
+        async function doClearScores(){
+            const scope = document.querySelector('input[name="clearScope"]:checked').value;
+            const btn = document.getElementById('clearGoBtn');
+            btn.disabled = true;
+            const res = await postAdmin('clearScores', { room: scope === 'room' ? (scoreRoom || '') : '' });
+            if (res && res.success){
+                closeClearScores();
+                toast(res.message || 'เคลียร์คะแนนแล้ว', 'success');
+                scoreEdits = {}; markScoreDirty(false);
+                await reloadAllData();
+                renderScoreRoomTabs();
+            } else {
+                btn.disabled = !document.getElementById('clearConfirm').checked;
+            }
         }
 
         function markScoreDirty(v){
